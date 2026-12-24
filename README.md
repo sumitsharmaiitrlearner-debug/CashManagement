@@ -59,7 +59,8 @@ totals and every transaction.
   this month's approved money, recent activity.
 - **Transactions** (admin): filter by status, collected by, category and date
   range. Every card shows **who collected** it, **when** it was collected, the
-  **location coordinates** and the clickable **Google Maps URL**.
+  **location coordinates**, the clickable **Google Maps URL** and a small
+  embedded **map preview**.
 - **Categories** (admin): add, rename, deactivate tags.
 - **Roles:** `STAFF` = Cash Collector (collects) · `MANAGER` (approves
   collector entries, creates collectors) · `ADMIN` (auto-approved entries, staff

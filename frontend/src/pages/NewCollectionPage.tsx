@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Crosshair, ImagePlus, MapPin, Send } from 'lucide-react';
+import MapEmbed from '../components/MapEmbed';
 import api, { apiError } from '../services/api';
 import { compressImage } from '../services/image';
 import { useAuth } from '../context/AuthContext';
@@ -211,14 +212,17 @@ export default function NewCollectionPage() {
             </button>
           </div>
           {coords && (
-            <a
-              href={mapsLink(coords.lat, coords.lng)}
-              target="_blank"
-              rel="noreferrer"
-              className="text-xs text-primary hover:underline"
-            >
-              Open in Google Maps{coords.accuracy != null ? ` (±${Math.round(coords.accuracy)} m)` : ''}
-            </a>
+            <div className="mt-1.5 space-y-2">
+              <a
+                href={mapsLink(coords.lat, coords.lng)}
+                target="_blank"
+                rel="noreferrer"
+                className="block text-xs text-primary hover:underline"
+              >
+                Open in Google Maps{coords.accuracy != null ? ` (±${Math.round(coords.accuracy)} m)` : ''}
+              </a>
+              <MapEmbed lat={coords.lat} lng={coords.lng} heightClass="h-28" />
+            </div>
           )}
         </div>
 

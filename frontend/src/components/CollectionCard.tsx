@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Clock, MapPin, User as UserIcon, X } from 'lucide-react';
 import AuthedImage from './AuthedImage';
+import MapEmbed from './MapEmbed';
 import StatusChip from './StatusChip';
 import type { Collection } from '../types';
 
@@ -81,6 +82,9 @@ export default function CollectionCard({ item, showStaff = false, actions }: Pro
             >
               {mapsLink(item.latitude, item.longitude)}
             </a>
+            <div className="pt-1">
+              <MapEmbed lat={item.latitude} lng={item.longitude} />
+            </div>
           </div>
         )}
 
