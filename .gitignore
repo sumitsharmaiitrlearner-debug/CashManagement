@@ -5,6 +5,9 @@ __pycache__/
 venv/
 .env
 
+# Uploaded photos (user data — never committed)
+backend/uploads/
+
 # Node
 node_modules/
 dist/

@@ -27,6 +27,55 @@ frontend/   React + Vite + TypeScript + Tailwind v4
 deploy/     deploy.sh, backup.sh, systemd units, Caddy snippet
 ```
 
+## Features — Cash Collection
+
+Staff record cash with a photo, a category and an auto-picked location;
+a manager approves or rejects; an admin watches totals and every transaction.
+
+- **New Collection** (staff): amount, category, **required cash photo**
+  (compressed in the browser), optional note, **auto-picked GPS location**
+  with a Google Maps link.
+- **Approvals** (manager/admin): pending/approved/rejected/all tabs, full-size
+  photo viewer, **Approve** or **Reject with a reason**. Nobody can decide on
+  their own submission.
+- **Dashboard** (admin): approved / pending / rejected totals, today's and
+  this month's approved money, recent activity.
+- **Transactions** (admin): filter by status, staff, category and date range.
+- **Categories** (admin): add, rename, deactivate tags.
+- **Roles:** `STAFF` collects · `MANAGER` approves · `ADMIN` sees everything.
+
+### Default logins (created by `seed.py` — change them)
+
+| Login ID | Password | Role |
+|---|---|---|
+| `admin` | `Admin@2026!` | ADMIN |
+| `manager` | `Manager@2026!` | MANAGER |
+| `staff` | `Staff@2026!` | STAFF |
+
+```bash
+cd backend && ./venv/bin/python seed.py   # idempotent
+```
+
+### Main API endpoints
+
+```
+POST /api/auth/login            GET  /api/auth/me
+GET  /api/categories            POST /api/categories (admin)
+PUT  /api/categories/{id}       (admin)
+POST /api/collections           (multipart: amount, category_id, photo*)
+GET  /api/collections/mine      GET  /api/collections (manager/admin, filters)
+GET  /api/collections/{id}      GET  /api/collections/{id}/photo
+POST /api/collections/{id}/approve|reject   (manager/admin)
+GET  /api/staff                 (manager/admin)
+GET  /api/stats                 (admin)
+GET  /health                    GET  /health/db
+```
+
+Photos are stored under `uploads/collections/YYYY/MM/` (a symlink to
+`$APP/shared/uploads` on the server) and served only through the authenticated
+photo endpoint — never as public static files.
+
+
 ## Local development
 
 Backend (port 8002):

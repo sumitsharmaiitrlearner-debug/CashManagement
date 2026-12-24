@@ -27,6 +27,8 @@ python3.12 -m venv venv
 
 echo "==> Wiring shared state"
 ln -sfn "$APP/shared/.env" .env
+rm -rf uploads
+ln -s "$APP/shared/uploads" uploads
 
 echo "==> Migrating"
 ./venv/bin/python migrate.py
