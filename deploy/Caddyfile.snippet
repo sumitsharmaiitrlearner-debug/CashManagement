@@ -5,7 +5,7 @@
 cash.ramdham.tech {
 	encode zstd gzip
 
-	@api path /api/* /health/*
+	@api path /api/* /health /health/*
 	handle @api {
 		reverse_proxy 127.0.0.1:8002
 	}
@@ -23,7 +23,7 @@ cash.ramdham.tech {
 cash-dev.ramdham.tech {
 	encode zstd gzip
 
-	@api path /api/* /health/*
+	@api path /api/* /health /health/*
 	handle @api {
 		reverse_proxy 127.0.0.1:8003
 	}
