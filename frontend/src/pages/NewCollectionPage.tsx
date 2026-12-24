@@ -3,11 +3,13 @@ import { Link } from 'react-router-dom';
 import { Crosshair, ImagePlus, MapPin, Send } from 'lucide-react';
 import api, { apiError } from '../services/api';
 import { compressImage } from '../services/image';
+import { useAuth } from '../context/AuthContext';
 import type { Category, Collection } from '../types';
 
 const mapsLink = (lat: number, lng: number) => `https://www.google.com/maps?q=${lat},${lng}`;
 
 export default function NewCollectionPage() {
+  const { user } = useAuth();
   const [categories, setCategories] = useState<Category[]>([]);
   const [amount, setAmount] = useState('');
   const [categoryId, setCategoryId] = useState('');
@@ -108,15 +110,19 @@ export default function NewCollectionPage() {
   };
 
   if (done) {
+    const autoApproved = done.status === 'APPROVED';
     return (
       <div className="max-w-md mx-auto bg-white rounded-2xl border border-border shadow-sm p-6 text-center space-y-4">
         <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
           <Send className="w-5 h-5" />
         </div>
         <div>
-          <h1 className="text-lg font-bold text-gray-900">Collection submitted</h1>
+          <h1 className="text-lg font-bold text-gray-900">
+            {autoApproved ? 'Collection recorded & auto-approved' : 'Collection submitted'}
+          </h1>
           <p className="text-sm text-muted mt-1">
-            ₹{done.amount.toFixed(2)} · {done.category.name} · sent for manager approval.
+            ₹{done.amount.toFixed(2)} · {done.category.name} ·{' '}
+            {autoApproved ? 'approved automatically (Admin submission).' : 'sent for manager approval.'}
           </p>
         </div>
         <div className="flex gap-2 justify-center">
@@ -228,6 +234,12 @@ export default function NewCollectionPage() {
           />
         </label>
 
+        {user?.role === 'ADMIN' && (
+          <p className="text-xs text-primary bg-primary/5 border border-primary/10 rounded-xl px-3 py-2">
+            Admin submissions are approved automatically.
+          </p>
+        )}
+
         {error && (
           <p className="text-sm text-danger bg-red-50 border border-red-100 rounded-xl px-3 py-2">{error}</p>
         )}
@@ -237,7 +249,7 @@ export default function NewCollectionPage() {
           disabled={busy}
           className="w-full bg-primary hover:bg-primary-dark text-white font-semibold rounded-xl py-2.5 text-sm transition-colors disabled:opacity-50"
         >
-          {busy ? 'Submitting…' : 'Submit for approval'}
+          {busy ? 'Submitting…' : user?.role === 'ADMIN' ? 'Record collection' : 'Submit for approval'}
         </button>
       </form>
     </div>

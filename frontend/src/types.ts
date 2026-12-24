@@ -6,6 +6,7 @@ export interface User {
   login_id: string;
   name: string;
   role: Role;
+  active?: boolean;
 }
 
 export interface Category {

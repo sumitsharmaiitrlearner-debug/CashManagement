@@ -29,20 +29,41 @@ deploy/     deploy.sh, backup.sh, systemd units, Caddy snippet
 
 ## Features — Cash Collection
 
-Staff record cash with a photo, a category and an auto-picked location;
-a manager approves or rejects; an admin watches totals and every transaction.
+Cash Collectors, Managers and Admins record cash with a photo, a category and
+an auto-picked location; approvals follow a strict hierarchy; an admin watches
+totals and every transaction.
 
-- **New Collection** (staff): amount, category, **required cash photo**
-  (compressed in the browser), optional note, **auto-picked GPS location**
-  with a Google Maps link.
-- **Approvals** (manager/admin): pending/approved/rejected/all tabs, full-size
-  photo viewer, **Approve** or **Reject with a reason**. Nobody can decide on
-  their own submission.
+- **Left-side navigation**: sidebar menu (desktop) / slide-in drawer (mobile).
+- **New Collection**: amount, category, **required cash photo** (compressed in
+  the browser), optional note, **auto-picked GPS location** with a Google Maps
+  link.
+- **Approval hierarchy**:
+
+| Created by | Approval rule |
+|---|---|
+| **Admin** | **Auto-approved** at creation |
+| **Manager** | **Admin only** approves / rejects |
+| **Cash Collector (STAFF)** | **Manager or Admin** approves / rejects |
+
+  Nobody can approve or reject their own submission.
+- **Approvals** (manager/admin): Pending / Approved / Rejected / All tabs,
+  full-size photo viewer, **Approve** or **Reject with a reason**. Manager
+  submissions show "only an Admin can approve" for non-admin reviewers.
+- **Staff Management** (manager/admin): create, edit, deactivate/reactivate and
+  reset passwords.
+  - Managers can create **Cash Collector** accounts only (and manage only Cash
+    Collector accounts).
+  - Admins can create and manage both **Manager** and **Cash Collector**
+    accounts; Admins cannot be modified through this screen.
 - **Dashboard** (admin): approved / pending / rejected totals, today's and
   this month's approved money, recent activity.
-- **Transactions** (admin): filter by status, staff, category and date range.
+- **Transactions** (admin): filter by status, collected by, category and date
+  range. Every card shows **who collected** it, **when** it was collected, the
+  **location coordinates** and the clickable **Google Maps URL**.
 - **Categories** (admin): add, rename, deactivate tags.
-- **Roles:** `STAFF` collects · `MANAGER` approves · `ADMIN` sees everything.
+- **Roles:** `STAFF` = Cash Collector (collects) · `MANAGER` (approves
+  collector entries, creates collectors) · `ADMIN` (auto-approved entries, staff
+  management, approvals, totals).
 
 ### Default logins (created by `seed.py` — change them)
 
@@ -66,7 +87,10 @@ POST /api/collections           (multipart: amount, category_id, photo*)
 GET  /api/collections/mine      GET  /api/collections (manager/admin, filters)
 GET  /api/collections/{id}      GET  /api/collections/{id}/photo
 POST /api/collections/{id}/approve|reject   (manager/admin)
-GET  /api/staff                 (manager/admin)
+GET  /api/users                 GET  /api/users (manager: collectors only)
+POST /api/users                 PUT  /api/users/{id}   (manager/admin)
+PUT  /api/users/{id}/password   (manager: collectors only)
+GET  /api/staff                 (manager/admin — active people, for filters)
 GET  /api/stats                 (admin)
 GET  /health                    GET  /health/db
 ```

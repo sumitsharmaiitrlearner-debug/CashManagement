@@ -1,5 +1,6 @@
 """API routes: auth, categories, cash collections, approval, stats."""
 import os
+import re
 import uuid
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -32,11 +33,14 @@ from schemas import (
     CollectionOut,
     CollectionPage,
     LoginRequest,
+    PasswordReset,
     RejectRequest,
     StatsOut,
     StatusCount,
     TokenResponse,
+    UserCreate,
     UserOut,
+    UserUpdate,
 )
 
 router = APIRouter()
@@ -203,6 +207,10 @@ async def create_collection(
 
     photo_path = await _save_photo(photo)
 
+    # Approval hierarchy: admin submissions are auto-approved; manager and
+    # cash-collector submissions wait for review (manager -> admin only).
+    now = ist_now_naive()
+    auto_approved = current_user.role == ROLE_ADMIN
     item = CashCollection(
         staff_id=current_user.id,
         category_id=category.id,
@@ -211,7 +219,9 @@ async def create_collection(
         latitude=latitude,
         longitude=longitude,
         note=(note or "").strip()[:500] or None,
-        status=STATUS_PENDING,
+        status=STATUS_APPROVED if auto_approved else STATUS_PENDING,
+        approved_by=current_user.id if auto_approved else None,
+        decided_at=now if auto_approved else None,
     )
     db.add(item)
     db.commit()
@@ -317,6 +327,21 @@ def get_collection_photo(
     )
 
 
+def _ensure_decidable(item: CashCollection, current_user: User, action: str) -> None:
+    """Guard for approve/reject.
+
+    - Nobody can decide on their own submission.
+    - Collections created by a Manager can only be decided by an Admin.
+    - Collections created by a Cash Collector can be decided by Manager or Admin.
+    """
+    if item.staff_id == current_user.id:
+        raise HTTPException(status_code=403, detail=f"You cannot {action} your own collection")
+    if item.status != STATUS_PENDING:
+        raise HTTPException(status_code=409, detail=f"Collection is already {item.status.lower()}")
+    if item.staff.role == ROLE_MANAGER and current_user.role != ROLE_ADMIN:
+        raise HTTPException(status_code=403, detail=f"Only an admin can {action} a manager's collection")
+
+
 @router.post("/api/collections/{collection_id}/approve", response_model=CollectionOut)
 def approve_collection(
     collection_id: int,
@@ -324,10 +349,7 @@ def approve_collection(
     current_user: User = Depends(require_roles(ROLE_MANAGER, ROLE_ADMIN)),
 ):
     item = _get_collection_or_404(db, collection_id)
-    if item.staff_id == current_user.id:
-        raise HTTPException(status_code=403, detail="You cannot approve your own collection")
-    if item.status != STATUS_PENDING:
-        raise HTTPException(status_code=409, detail=f"Collection is already {item.status.lower()}")
+    _ensure_decidable(item, current_user, "approve")
     item.status = STATUS_APPROVED
     item.approved_by = current_user.id
     item.decided_at = ist_now_naive()
@@ -345,10 +367,7 @@ def reject_collection(
     current_user: User = Depends(require_roles(ROLE_MANAGER, ROLE_ADMIN)),
 ):
     item = _get_collection_or_404(db, collection_id)
-    if item.staff_id == current_user.id:
-        raise HTTPException(status_code=403, detail="You cannot reject your own collection")
-    if item.status != STATUS_PENDING:
-        raise HTTPException(status_code=409, detail=f"Collection is already {item.status.lower()}")
+    _ensure_decidable(item, current_user, "reject")
     item.status = STATUS_REJECTED
     item.approved_by = current_user.id
     item.decided_at = ist_now_naive()
@@ -366,12 +385,116 @@ def list_staff(
     db: Session = Depends(get_db),
     _: User = Depends(require_roles(ROLE_MANAGER, ROLE_ADMIN)),
 ):
-    return (
-        db.query(User)
-        .filter(User.active.is_(True), User.role == ROLE_STAFF)
-        .order_by(User.name)
-        .all()
+    """All active people who can record a collection (used by the
+    'Collected by' filter on the Transactions view)."""
+    return db.query(User).filter(User.active.is_(True)).order_by(User.name).all()
+
+
+LOGIN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,49}$")
+
+
+@router.get("/api/users", response_model=list[UserOut])
+def list_users(
+    include_inactive: bool = False,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(ROLE_MANAGER, ROLE_ADMIN)),
+):
+    """Staff directory. Managers see only Cash Collector accounts; admins see
+    Cash Collectors and Managers."""
+    q = db.query(User)
+    if not include_inactive:
+        q = q.filter(User.active.is_(True))
+    if current_user.role == ROLE_MANAGER:
+        q = q.filter(User.role == ROLE_STAFF)
+    else:
+        q = q.filter(User.role.in_([ROLE_MANAGER, ROLE_STAFF]))
+    return q.order_by(User.role, User.name).all()
+
+
+@router.post("/api/users", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+def create_user(
+    payload: UserCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(ROLE_MANAGER, ROLE_ADMIN)),
+):
+    """Create a staff member. Managers can create Cash Collector (STAFF)
+    accounts only; admins can create Managers and Cash Collectors."""
+    if payload.role == ROLE_MANAGER and current_user.role != ROLE_ADMIN:
+        raise HTTPException(status_code=403, detail="Only an admin can create a Manager account")
+    login_id = payload.login_id.strip().lower()
+    if not LOGIN_ID_RE.match(login_id):
+        raise HTTPException(
+            status_code=422,
+            detail="Login ID must be 3-50 characters: letters, digits, dot, dash or underscore",
+        )
+    if db.query(User).filter(User.login_id == login_id).first():
+        raise HTTPException(status_code=409, detail="Login ID already exists")
+    user = User(
+        login_id=login_id,
+        name=payload.name.strip(),
+        password_hash=hash_password(payload.password),
+        role=payload.role,
     )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def _get_manageable_user(db: Session, user_id: int, current_user: User) -> User:
+    target = db.get(User, user_id)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Staff member not found")
+    if target.role == ROLE_ADMIN:
+        raise HTTPException(status_code=403, detail="Admin accounts cannot be modified here")
+    if current_user.role == ROLE_MANAGER and target.role != ROLE_STAFF:
+        raise HTTPException(status_code=403, detail="Managers can only manage Cash Collector accounts")
+    return target
+
+
+@router.put("/api/users/{user_id}", response_model=UserOut)
+def update_user(
+    user_id: int,
+    payload: UserUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(ROLE_MANAGER, ROLE_ADMIN)),
+):
+    target = _get_manageable_user(db, user_id, current_user)
+    if target.id == current_user.id:
+        if payload.active is False:
+            raise HTTPException(status_code=400, detail="You cannot deactivate your own account")
+        if payload.role is not None and payload.role != target.role:
+            raise HTTPException(status_code=400, detail="You cannot change your own role")
+    if payload.role is not None and payload.role != target.role:
+        if current_user.role != ROLE_ADMIN:
+            raise HTTPException(status_code=403, detail="Only an admin can change roles")
+        target.role = payload.role
+    if payload.name is not None:
+        name = payload.name.strip()
+        if not name:
+            raise HTTPException(status_code=422, detail="Name cannot be empty")
+        target.name = name
+    if payload.active is not None:
+        target.active = payload.active
+    db.commit()
+    db.refresh(target)
+    return target
+
+
+@router.put("/api/users/{user_id}/password", response_model=UserOut)
+def reset_user_password(
+    user_id: int,
+    payload: PasswordReset,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(ROLE_MANAGER, ROLE_ADMIN)),
+):
+    """Set a new password for a staff member. Managers can reset Cash
+    Collector passwords only; admins can reset Managers and Cash Collectors."""
+    target = _get_manageable_user(db, user_id, current_user)
+    target.password_hash = hash_password(payload.password)
+    db.commit()
+    db.refresh(target)
+    return target
 
 
 # ---------------------------------------------------------------------- stats

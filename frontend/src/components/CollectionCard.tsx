@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { MapPin, X } from 'lucide-react';
+import { Clock, MapPin, User as UserIcon, X } from 'lucide-react';
 import AuthedImage from './AuthedImage';
 import StatusChip from './StatusChip';
 import type { Collection } from '../types';
@@ -22,6 +22,7 @@ interface Props {
 
 export default function CollectionCard({ item, showStaff = false, actions }: Props) {
   const [zoom, setZoom] = useState(false);
+  const hasLocation = item.latitude != null && item.longitude != null;
 
   return (
     <>
@@ -42,22 +43,46 @@ export default function CollectionCard({ item, showStaff = false, actions }: Pro
           >
             <AuthedImage src={item.photo_url} alt={`Cash photo ${item.id}`} className="w-20 h-20 object-cover" />
           </button>
-          <div className="text-sm space-y-1 min-w-0">
-            <p className="text-gray-700">{fmtWhen(item.created_at)}</p>
-            {showStaff && <p className="text-gray-700">By <span className="font-medium">{item.staff.name}</span></p>}
-            {item.note && <p className="text-gray-500 truncate">{item.note}</p>}
-            {item.latitude != null && item.longitude != null && (
-              <a
-                href={mapsLink(item.latitude, item.longitude)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-primary hover:underline"
-              >
-                <MapPin className="w-3.5 h-3.5" /> {item.latitude.toFixed(4)}, {item.longitude.toFixed(4)}
-              </a>
+          <div className="text-sm space-y-1 min-w-0 flex-1">
+            <p className="flex items-center gap-1.5 text-gray-700">
+              <Clock className="w-3.5 h-3.5 text-muted shrink-0" />
+              <span>
+                <span className="text-muted">Collected on:</span> {fmtWhen(item.created_at)}
+              </span>
+            </p>
+            {showStaff && (
+              <p className="flex items-center gap-1.5 text-gray-700">
+                <UserIcon className="w-3.5 h-3.5 text-muted shrink-0" />
+                <span>
+                  <span className="text-muted">Collected by:</span>{' '}
+                  <span className="font-medium">{item.staff.name}</span>
+                </span>
+              </p>
             )}
+            {item.note && <p className="text-gray-500 break-words">{item.note}</p>}
           </div>
         </div>
+
+        {hasLocation && item.latitude != null && item.longitude != null && (
+          <div className="rounded-xl bg-gray-50 border border-border px-3 py-2 space-y-1">
+            <p className="flex items-center gap-1.5 text-sm text-gray-700">
+              <MapPin className="w-3.5 h-3.5 text-primary shrink-0" />
+              <span>
+                <span className="text-muted">Location:</span> {item.latitude.toFixed(5)},{' '}
+                {item.longitude.toFixed(5)}
+              </span>
+            </p>
+            <a
+              href={mapsLink(item.latitude, item.longitude)}
+              target="_blank"
+              rel="noreferrer"
+              className="block text-[11px] leading-snug text-primary hover:underline break-all pl-5"
+              title="Open map location"
+            >
+              {mapsLink(item.latitude, item.longitude)}
+            </a>
+          </div>
+        )}
 
         {item.status === 'REJECTED' && item.remark && (
           <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2">

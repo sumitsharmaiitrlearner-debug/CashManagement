@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import CollectionCard from '../components/CollectionCard';
+import { useAuth } from '../context/AuthContext';
 import api, { apiError } from '../services/api';
 import type { Collection, CollectionPage, CollectionStatus } from '../types';
 
@@ -13,6 +14,7 @@ const TABS: { key: CollectionStatus | 'ALL'; label: string }[] = [
 const PAGE_SIZE = 12;
 
 export default function ApprovalsPage() {
+  const { user } = useAuth();
   const [tab, setTab] = useState<CollectionStatus | 'ALL'>('PENDING');
   const [page, setPage] = useState(1);
   const [data, setData] = useState<CollectionPage | null>(null);
@@ -84,7 +86,10 @@ export default function ApprovalsPage() {
     <div>
       <div className="mb-5">
         <h1 className="text-2xl font-bold text-gray-900">Approvals</h1>
-        <p className="text-sm text-muted mt-1">Review cash collections with photos before approving.</p>
+        <p className="text-sm text-muted mt-1">
+          Cash Collector collections: Manager or Admin approves · Manager collections: Admin only · Admin
+          collections are auto-approved.
+        </p>
       </div>
 
       <div className="flex gap-2 mb-4 flex-wrap">
@@ -121,7 +126,11 @@ export default function ApprovalsPage() {
                 showStaff
                 actions={
                   item.status === 'PENDING' ? (
-                    rejectingId === item.id ? (
+                    item.staff.role === 'MANAGER' && user?.role !== 'ADMIN' ? (
+                      <p className="text-xs text-muted">
+                        Created by a manager — only an Admin can approve or reject this collection.
+                      </p>
+                    ) : rejectingId === item.id ? (
                       <div className="w-full space-y-2">
                         <textarea
                           value={rejectRemark}

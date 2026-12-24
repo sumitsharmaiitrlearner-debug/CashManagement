@@ -10,6 +10,7 @@ class UserOut(BaseModel):
     login_id: str
     name: str
     role: str
+    active: bool = True
 
     model_config = {"from_attributes": True}
 
@@ -17,6 +18,23 @@ class UserOut(BaseModel):
 class LoginRequest(BaseModel):
     login_id: str = Field(min_length=1, max_length=50)
     password: str = Field(min_length=1, max_length=200)
+
+
+class UserCreate(BaseModel):
+    login_id: str = Field(min_length=3, max_length=50)
+    name: str = Field(min_length=1, max_length=100)
+    password: str = Field(min_length=6, max_length=200)
+    role: Literal["STAFF", "MANAGER"]
+
+
+class UserUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    role: Optional[Literal["STAFF", "MANAGER"]] = None
+    active: Optional[bool] = None
+
+
+class PasswordReset(BaseModel):
+    password: str = Field(min_length=6, max_length=200)
 
 
 class TokenResponse(BaseModel):

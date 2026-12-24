@@ -96,9 +96,9 @@ export default function TransactionsPage() {
           </select>
         </label>
         <label className="block">
-          <span className="text-xs font-medium text-gray-500">Staff</span>
+          <span className="text-xs font-medium text-gray-500">Collected by</span>
           <select value={staffId} onChange={(e) => change(setStaffId)(e.target.value)} className="mt-1 w-full border border-border rounded-xl px-3 py-2 text-sm bg-white">
-            <option value="">All staff</option>
+            <option value="">All people</option>
             {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </label>

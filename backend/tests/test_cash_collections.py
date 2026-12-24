@@ -33,7 +33,8 @@ class CashCollectionTests(unittest.TestCase):
 
         self.users = {}
         for login_id, role in (("staff1", ROLE_STAFF), ("staff2", ROLE_STAFF),
-                               ("manager1", ROLE_MANAGER), ("admin1", ROLE_ADMIN)):
+                               ("manager1", ROLE_MANAGER), ("manager2", ROLE_MANAGER),
+                               ("admin1", ROLE_ADMIN)):
             user = User(login_id=login_id, name=login_id.title(),
                         password_hash=hash_password("Secret@123"), role=role)
             self.db.add(user)
@@ -191,6 +192,147 @@ class CashCollectionTests(unittest.TestCase):
         self.assertEqual(created.status_code, 201)
         self.assertEqual(
             self.client.post("/api/categories", json={"name": "Security"}).status_code, 409
+        )
+
+    # ------------------------------------------------------- approval rules
+
+    def test_admin_collection_is_auto_approved(self):
+        created = self.create_collection(user="admin1")
+        self.assertEqual(created.status_code, 201)
+        body = created.json()
+        self.assertEqual(body["status"], "APPROVED")
+        self.assertEqual(body["decided_by"]["login_id"], "admin1")
+        self.assertIsNotNone(body["decided_at"])
+        self.assertEqual(body["staff"]["login_id"], "admin1")
+
+    def test_manager_collection_requires_admin_approval(self):
+        self.current_user = self.users["manager1"]
+        created = self.create_collection().json()
+        self.assertEqual(created["status"], "PENDING")
+
+        # Another manager can neither approve nor reject it.
+        self.current_user = self.users["manager2"]
+        self.assertEqual(
+            self.client.post(f"/api/collections/{created['id']}/approve").status_code, 403
+        )
+        self.assertEqual(
+            self.client.post(
+                f"/api/collections/{created['id']}/reject", json={"remark": "no proof"}
+            ).status_code,
+            403,
+        )
+
+        # Admin can.
+        self.current_user = self.users["admin1"]
+        response = self.client.post(f"/api/collections/{created['id']}/approve")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "APPROVED")
+        self.assertEqual(response.json()["decided_by"]["login_id"], "admin1")
+
+    # ------------------------------------------------------- staff management
+
+    def test_manager_creates_staff_account_only(self):
+        self.current_user = self.users["manager1"]
+        staff = self.client.post(
+            "/api/users",
+            json={"login_id": "ramesh", "name": "Ramesh", "password": "Pass@123", "role": "STAFF"},
+        )
+        self.assertEqual(staff.status_code, 201)
+        self.assertEqual(staff.json()["role"], ROLE_STAFF)
+        # the new collector can sign in
+        self.assertEqual(self.login("ramesh", "Pass@123").status_code, 200)
+
+        manager = self.client.post(
+            "/api/users",
+            json={"login_id": "newmgr", "name": "New Manager", "password": "Pass@123", "role": "MANAGER"},
+        )
+        self.assertEqual(manager.status_code, 403)
+
+    def test_admin_creates_manager_and_staff(self):
+        self.current_user = self.users["admin1"]
+        manager = self.client.post(
+            "/api/users",
+            json={"login_id": "mgr3", "name": "Manager Three", "password": "Pass@123", "role": "MANAGER"},
+        )
+        self.assertEqual(manager.status_code, 201)
+        self.assertEqual(manager.json()["role"], ROLE_MANAGER)
+        staff = self.client.post(
+            "/api/users",
+            json={"login_id": "staff9", "name": "Staff Nine", "password": "Pass@123", "role": "STAFF"},
+        )
+        self.assertEqual(staff.status_code, 201)
+        duplicate = self.client.post(
+            "/api/users",
+            json={"login_id": "mgr3", "name": "Dup", "password": "Pass@123", "role": "STAFF"},
+        )
+        self.assertEqual(duplicate.status_code, 409)
+
+    def test_staff_cannot_manage_users(self):
+        self.current_user = self.users["staff1"]
+        self.assertEqual(self.client.get("/api/users").status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                "/api/users",
+                json={"login_id": "x123", "name": "X", "password": "Pass@123", "role": "STAFF"},
+            ).status_code,
+            403,
+        )
+
+    def test_manager_lists_only_staff_admin_lists_both(self):
+        self.current_user = self.users["manager1"]
+        manager_view = self.client.get("/api/users").json()
+        self.assertEqual({u["role"] for u in manager_view}, {ROLE_STAFF})
+
+        self.current_user = self.users["admin1"]
+        admin_view = self.client.get("/api/users").json()
+        self.assertEqual({u["role"] for u in admin_view}, {ROLE_STAFF, ROLE_MANAGER})
+        self.assertEqual([u for u in admin_view if u["role"] == ROLE_ADMIN], [])
+
+    def test_manager_cannot_edit_manager_or_change_roles(self):
+        self.current_user = self.users["manager1"]
+        self.assertEqual(
+            self.client.put(f"/api/users/{self.users['manager2'].id}", json={"name": "Hacked"}).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.put(f"/api/users/{self.users['staff1'].id}", json={"role": "MANAGER"}).status_code,
+            403,
+        )
+        renamed = self.client.put(f"/api/users/{self.users['staff1'].id}", json={"name": "Renamed"})
+        self.assertEqual(renamed.status_code, 200)
+        self.assertEqual(renamed.json()["name"], "Renamed")
+        deactivated = self.client.put(f"/api/users/{self.users['staff1'].id}", json={"active": False})
+        self.assertEqual(deactivated.status_code, 200)
+        self.assertFalse(deactivated.json()["active"])
+        self.assertEqual(self.login("staff1").status_code, 401)
+
+    def test_admin_can_change_role_and_reset_password(self):
+        self.current_user = self.users["admin1"]
+        promoted = self.client.put(f"/api/users/{self.users['staff2'].id}", json={"role": "MANAGER"})
+        self.assertEqual(promoted.status_code, 200)
+        self.assertEqual(promoted.json()["role"], ROLE_MANAGER)
+
+        reset = self.client.put(
+            f"/api/users/{self.users['staff2'].id}/password", json={"password": "NewPass@123"}
+        )
+        self.assertEqual(reset.status_code, 200)
+        self.assertEqual(self.login("staff2", "NewPass@123").status_code, 200)
+        self.assertEqual(self.login("staff2", "Secret@123").status_code, 401)
+
+    def test_admin_account_cannot_be_modified_through_staff_management(self):
+        self.current_user = self.users["manager1"]
+        self.assertEqual(
+            self.client.put(f"/api/users/{self.users['admin1'].id}", json={"active": False}).status_code,
+            403,
+        )
+        self.current_user = self.users["admin1"]
+        self.assertEqual(
+            self.client.put(f"/api/users/{self.users['admin1'].id}", json={"active": False}).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.put(f"/api/users/{self.users['admin1'].id}", json={"role": "STAFF"}).status_code,
+            403,
         )
 
     # -------------------------------------------------------------- stats

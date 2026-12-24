@@ -9,6 +9,7 @@ import ApprovalsPage from './pages/ApprovalsPage';
 import DashboardPage from './pages/DashboardPage';
 import TransactionsPage from './pages/TransactionsPage';
 import CategoriesPage from './pages/CategoriesPage';
+import StaffPage from './pages/StaffPage';
 
 function HomeRedirect() {
   const { user } = useAuth();
@@ -33,6 +34,10 @@ export default function App() {
             <Route path="/dashboard" element={<Protected roles={['ADMIN']}><DashboardPage /></Protected>} />
             <Route path="/transactions" element={<Protected roles={['ADMIN']}><TransactionsPage /></Protected>} />
             <Route path="/categories" element={<Protected roles={['ADMIN']}><CategoriesPage /></Protected>} />
+            <Route
+              path="/staff"
+              element={<Protected roles={['MANAGER', 'ADMIN']}><StaffPage /></Protected>}
+            />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
