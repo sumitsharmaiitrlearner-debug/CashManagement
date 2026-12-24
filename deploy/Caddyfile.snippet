@@ -1,0 +1,39 @@
+# Caddy site blocks for the Cash Management project.
+# Append these to the server's Caddyfile. The API path prefixes are matched
+# first so they never fall through to the static frontend.
+
+cash.ramdham.tech {
+	encode zstd gzip
+
+	@api path /api/* /health/*
+	handle @api {
+		reverse_proxy 127.0.0.1:8002
+	}
+
+	handle {
+		root * /srv/sites/cash
+		try_files {path} /index.html
+		file_server
+	}
+
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+}
+
+cash-dev.ramdham.tech {
+	encode zstd gzip
+
+	@api path /api/* /health/*
+	handle @api {
+		reverse_proxy 127.0.0.1:8003
+	}
+
+	handle {
+		root * /srv/sites/cash-dev
+		try_files {path} /index.html
+		file_server
+	}
+
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+}

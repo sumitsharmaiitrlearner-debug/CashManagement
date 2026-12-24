@@ -1,0 +1,28 @@
+[Unit]
+Description=Cash Management API
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=deploy
+Group=deploy
+WorkingDirectory=/srv/cashmanagement/current/backend
+EnvironmentFile=/srv/cashmanagement/shared/.env
+ExecStart=/srv/cashmanagement/current/backend/venv/bin/uvicorn main:app \
+  --host 127.0.0.1 --port 8002 \
+  --workers 1 \
+  --proxy-headers --forwarded-allow-ips=127.0.0.1
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+KillSignal=SIGTERM
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/srv/cashmanagement/shared
+
+[Install]
+WantedBy=multi-user.target
